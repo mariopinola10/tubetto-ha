@@ -15,7 +15,7 @@ import { resolve, applyConfig, getStats, setQuality, reportBroken, prefetch } fr
 import * as house from './house.mjs';
 import * as extras from './extras.mjs';
 
-const VERSION = '1.6.3';
+const VERSION = '1.6.4';
 const PORT = 8099; // 8095 è di Music Assistant
 const WEB = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../web');
 const DATA = fs.existsSync('/data') ? '/data' : path.resolve('./data');
@@ -549,6 +549,13 @@ async function playHouseVideo(idx, hv) {
         const sid = tvTsUrlSession(itx, mode, ent);
         if (house.isCast(ent)) { url = `${base}/tvmp4/${sid}.mp4`; type = 'video/mp4'; } else { url = `${base}/tvts/${sid}.ts`; type = 'video/mpeg'; }
       }
+      // DLNA a TV spenta: la TV riceve lo stesso in standby e resta "appesa" (barra che lampeggia). Non mando.
+      if (!house.isCast(ent) && (await house.tvIsOn(await house.nameOf(p), ent)) === false) {
+        lastErr = new Error('la TV è spenta e non sono riuscito ad accenderla: accendila e riprova');
+        log('[tv]', ent, 'è spenta: non mando niente in DLNA');
+        killTsSessions([ent]);
+        continue;
+      }
       log('[tv]', mode, it.id, '→', ent, house.isCast(ent) ? '(Cast)' : '(DLNA/altro)', type, url);
       try {
         await house.playVideo(ent, url, title, thumb, type);
@@ -565,7 +572,10 @@ async function playHouseVideo(idx, hv) {
     }
     if (!done) {
       log('[tv] nessuna entità di', p, 'accetta il video:', lastErr ? lastErr.message : 'nessuna trovata');
-      if (p !== hv.vmap[p]) fallback.push(p); else throw new Error(`${p} non può ricevere video: ${lastErr ? lastErr.message : 'nessuna entità adatta'}`);
+      const nm = await house.nameOf(p);
+      // TV spenta: niente ripiego su Music Assistant (manderebbe l'audio alla stessa TV in standby)
+      if (lastErr && /spenta/.test(lastErr.message)) { roomSessions.delete(p); throw new Error(`${nm}: ${lastErr.message}`); }
+      if (p !== hv.vmap[p]) fallback.push(p); else throw new Error(`${nm} non può ricevere video: ${lastErr ? lastErr.message : 'nessuna entità adatta'}`);
     }
   }
   if (fallback.length) {
@@ -652,7 +662,10 @@ async function houseRadio(players, radioIt, video) {
   houseIds = [];
   for (const p of players) roomSessions.delete(p);
   await house.stopDirect(tv.flatMap((p) => [vmap[p], p]));
-  for (const p of tv) { await house.playVideo(vmap[p], radioIt.url, radioIt.title || '', radioIt.thumb || '', 'audio/mpeg'); house.routeVideo(p, vmap[p]); }
+  for (const p of tv) {
+    if (!house.isCast(vmap[p]) && (await house.tvIsOn(await house.nameOf(p), vmap[p])) === false) { log('[tv]', vmap[p], 'è spenta: radio non mandata'); continue; }
+    await house.playVideo(vmap[p], radioIt.url, radioIt.title || '', radioIt.thumb || '', 'audio/mpeg'); house.routeVideo(p, vmap[p]);
+  }
   return rest.length ? await house.play(rest, [radioIt.url]) : { grouped: false };
 }
 

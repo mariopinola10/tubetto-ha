@@ -445,6 +445,17 @@ async function powerEntity(roomName, videoEnt) {
     const vs = await ha('GET', '/states/' + videoEnt).catch(() => null);
     for (const w of words(vs && vs.attributes && vs.attributes.friendly_name)) want.add(w);
   }
+  // stesso apparecchio fisico (es. DLNA e Sony Bravia della stessa TV): Home Assistant li collega con il MAC
+  if (videoEnt) {
+    const conns = async (e) => tpl(`{{ (device_attr(device_id('${e}'), 'connections') or []) | map('join', ':') | list | tojson }}`).catch(() => []);
+    const mine = new Set((await conns(videoEnt)).map((x) => String(x).toLowerCase()));
+    if (mine.size) {
+      for (const e of list) {
+        if (e === videoEnt) continue;
+        if ((await conns(e)).some((x) => mine.has(String(x).toLowerCase()))) return e;
+      }
+    }
+  }
   if (!want.size) return null;
   let best = null, bestScore = 0;
   for (const e of list) {
@@ -503,4 +514,16 @@ export async function powerOff(roomName, videoEnt) {
 export async function nameOf(entity) {
   const st = await ha('GET', '/states/' + entity).catch(() => null);
   return (st && st.attributes && st.attributes.friendly_name) || entity;
+}
+
+
+/** La TV della stanza è accesa? (Sony Bravia/ADB se c'è, altrimenti l'entità stessa). null = non si sa. */
+export async function tvIsOn(roomName, videoEnt) {
+  const pe = await powerEntity(roomName, videoEnt).catch(() => null);
+  if (pe) {
+    const st = await ha('GET', '/states/' + pe).catch(() => null);
+    if (st) return !isOff(st);
+  }
+  const vs = videoEnt ? await ha('GET', '/states/' + videoEnt).catch(() => null) : null;
+  return vs ? !isOff(vs) : null;
 }

@@ -1,3 +1,8 @@
+# 1.6.4
+- TV in DLNA spenta (es. Sony del salotto): Tubetto prova ad accenderla; se resta spenta NON le manda niente
+  (in standby la riceveva lo stesso e la barra luminosa continuava a lampeggiare). Messaggio "la TV è spenta".
+- La TV DLNA e la sua Sony Bravia si riconoscono anche dal MAC (stesso apparecchio), per accenderla e spegnerla.
+
 # 1.6.3
 - Il pannello Tubetto nella barra laterale è visibile anche agli utenti di Home Assistant che non sono amministratori.
 
