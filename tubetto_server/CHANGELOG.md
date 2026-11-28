@@ -1,3 +1,6 @@
+# 1.6.3
+- Il pannello Tubetto nella barra laterale è visibile anche agli utenti di Home Assistant che non sono amministratori.
+
 # 1.6.2
 - Firestick: viene svegliata subito (prima dello script del salotto), poi si apre l'app Tubetto, si aspetta che
   parta e solo allora si manda il video. Nel Registro le righe [firestick] mostrano ogni passaggio.
