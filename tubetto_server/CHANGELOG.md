@@ -1,3 +1,9 @@
+# 1.6.6 (allineata all'app 2.1.5)
+- 🎯 "Sul tema" in Home (Tutti e Video): dall'ultimo video visto, video simili (stesso argomento o genere) alternati
+  alle uscite dell'ultimo mese con le stesse parole chiave (es. calcio Napoli → ultimi video sul Napoli).
+- 🎵 "Simili a" in Home (Tutti e Musica): brani dello stesso genere dell'ultimo ascoltato (es. altro hip hop).
+- Libreria: nuova sezione 🎬 Video (video visti di recente).
+
 # 1.6.5 (allineata all'app 2.1.4)
 - 🕒 "Da vedere": ⋯ → Aggiungi a "Da vedere" su video e film; la lista è in cima alla Home (Tutti, Video, Film)
   e nella Libreria (filtro 🕒 Da vedere). Si sincronizza con l'app; a fine visione esce da sola.

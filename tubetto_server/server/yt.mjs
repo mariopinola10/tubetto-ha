@@ -100,6 +100,7 @@ export const OPS = {
       case 'channels': return { items: await searchKind(query, P.channels, 'CHANNEL') };
       case 'live': return { items: (await searchKind(query, P.live, 'VIDEO')).slice(0, 16) };
       case 'long': return { items: (await searchKind(query, P.long, 'VIDEO')).slice(0, 20) };
+      case 'recent': return { items: (await searchKind(query, P.month, 'VIDEO')).slice(0, 20) };
       default: return { items: await searchKind(query, P.videos, 'VIDEO') };
     }
   },

@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.6.5';
+const APP_VERSION = '1.6.6';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -855,12 +855,59 @@ function musicShelves() {
   ];
 }
 
+// Parole chiave di un titolo (per "Sul tema"), come nell'app
+const TOPIC_STOP = new Set(('il lo la gli le un una uno di del della dello dei degli delle da dal dalla in con su per tra fra ed al alla allo ai agli alle che non chi come cosa quando '
+  + 'the and of to on for with from this that official video ufficiale full live lyrics testo audio feat prod episode episodio puntata parte part new nuovo nuova oggi '
+  + 'highlights shorts music musica clip remix version versione mix').split(' '));
+function topicOf(title) {
+  return [...new Set(String(title || '').toLowerCase().replace(/[(\[].*?[)\]]/g, ' ').split(/[^\p{L}0-9]+/u)
+    .filter((w) => w.length >= 3 && !TOPIC_STOP.has(w) && !/^\d+$/.test(w)))].slice(0, 3).join(' ');
+}
+
+/** "Sul tema" dell'ultimo video visto: simili (stesso argomento/genere) alternati alle uscite dell'ultimo mese. */
+function topicShelf() {
+  const last = history.find((h) => !h.music);
+  if (!last) return null;
+  const topic = topicOf(last.title);
+  return {
+    title: '🎯 Sul tema: ' + (topic || String(last.title).slice(0, 30)), style: 'wide', music: false, queue: false,
+    load: async () => {
+      const seen = new Set(history.slice(0, 40).map((h) => h.id));
+      const [rel, rec] = await Promise.all([
+        api('related', { id: last.id, music: 0 }, 600000).then((d) => d.items).catch(() => []),
+        topic ? api('search', { q: topic, type: 'recent' }, 1800000).then((d) => d.items).catch(() => []) : Promise.resolve([]),
+      ]);
+      const a = rec.filter((x) => !seen.has(x.id)), b = rel.filter((x) => !seen.has(x.id));
+      const out = new Map();
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (a[i] && !out.has(a[i].id)) out.set(a[i].id, a[i]);
+        if (b[i] && !out.has(b[i].id)) out.set(b[i].id, b[i]);
+      }
+      return [...out.values()].slice(0, 24);
+    },
+  };
+}
+
+/** "Simili a" l'ultimo brano ascoltato: stesso genere (es. altro hip hop). */
+function similarMusicShelf() {
+  const last = history.find((h) => h.music);
+  if (!last) return null;
+  return {
+    title: '🎵 Simili a: ' + String(cleanArtist(last.author) || last.title).slice(0, 30),
+    load: async () => {
+      const seen = new Set(history.slice(0, 40).map((h) => h.id));
+      return (await api('related', { id: last.id, music: 1 }, 600000)).items.filter((x) => !seen.has(x.id)).slice(0, 20);
+    },
+  };
+}
+
 const watchShelf = () => ({ title: '🕒 Da vedere', style: 'wide', music: false, queue: false, load: async () => (lib.watch || []).slice() });
 
 function videoShelves() {
   const recentVideo = history.filter((h) => !h.music);
   return [
     watchShelf(),
+    topicShelf() || { title: '🎯 Sul tema', load: async () => [] },
     {
       title: 'Video per te', style: 'wide', music: false,
       load: async () => {
@@ -889,9 +936,10 @@ async function viewHome(args, token) {
   const m = musicShelves(), v = videoShelves();
   let shelves = filter === 'music' ? m : filter === 'video' ? v : filter === 'live' ? liveShelves() : filter === 'radio' ? radioShelves() : filter === 'film' ? filmShelves()
     : [...m.slice(0, 2), v[0], v[1], ...m.slice(2), ...v.slice(2)];
+  if (filter === 'all' || filter === 'music') { const sm = similarMusicShelf(); if (sm) shelves.splice(filter === 'all' ? 3 : 2, 0, sm); }
   // in cima: le tue playlist, poi visti/ascoltati di recente, poi il resto (come nell'app)
   const first = ['🕒 Da vedere', 'Le tue playlist', 'Visti di recente', 'Ascoltati di recente'];
-  shelves = shelves.map((x, i) => [x, first.includes(x.title) ? first.indexOf(x.title) - 10 : i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  shelves = shelves.map((x, i) => [x, x.title.startsWith('🎯') ? -9.5 : first.includes(x.title) ? first.indexOf(x.title) - 10 : i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
   view.innerHTML = `
     ${filter === 'all' ? `<h1>${greeting()} 🎧</h1>` : ''}
     <div class="chips">
@@ -951,6 +999,7 @@ async function viewLibrary(args) {
   const view = $('#view');
   const parts = [];
   if (f === 'all' || f === 'watch') parts.push(...(lib.watch || []));
+  if (f === 'all' || f === 'videos') parts.push(...history.filter((h) => !h.music).slice(0, f === 'videos' ? 60 : 12).map(histItem));
   if (f === 'all' || f === 'playlists') parts.push(...myPlaylistTiles());
   if (f === 'history') return viewHistory();
   if (f === 'all' || f === 'artists') parts.push(...byRecent(lib.artists.map((a) => ({ ...a, thumb: a.thumb || artImg[a.title.toLowerCase()] || '' }))));
@@ -959,7 +1008,7 @@ async function viewLibrary(args) {
   view.innerHTML = `
     <h1>La tua libreria</h1>
     <div class="chips">
-      ${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === f ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+      ${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['videos', '🎬 Video'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === f ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
       <button class="chip" id="libNewPl">＋ Nuova playlist</button>
       <button class="chip" id="libSpotify">Importa da Spotify</button>
     </div>
@@ -972,7 +1021,7 @@ async function viewLibrary(args) {
 function viewHistory() {
   const items = history.slice(0, 150).map(histItem);
   $('#view').innerHTML = `<h1>Cronologia</h1>
-    <div class="chips">${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === 'history' ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+    <div class="chips">${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['videos', '🎬 Video'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === 'history' ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
     ${items.length ? '<button class="chip" id="histClear">🗑 Cancella tutto</button>' : ''}</div>
     <p class="sub">Tieni premuto (o tasto destro / ⋯) su un brano per toglierlo.</p>
     ${items.length ? tracksHTML(items, { source: 'Cronologia' }) : '<div class="empty">La cronologia è vuota</div>'}`;
