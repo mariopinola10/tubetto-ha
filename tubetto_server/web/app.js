@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.6.4';
+const APP_VERSION = '1.6.5';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -116,7 +116,7 @@ function normLib(o) {
   const arr = (x) => (Array.isArray(x) ? x : []);
   const pl = {};
   if (o.playlists && typeof o.playlists === 'object') for (const k of Object.keys(o.playlists)) pl[k] = arr(o.playlists[k]);
-  return { modified: Number(o.modified) || 0, favorites: arr(o.favorites), channels: arr(o.channels), artists: arr(o.artists), playlists: pl };
+  return { modified: Number(o.modified) || 0, favorites: arr(o.favorites), channels: arr(o.channels), artists: arr(o.artists), playlists: pl, watch: arr(o.watch) };
 }
 
 /** Elemento nel formato della libreria dell'app Android. */
@@ -276,7 +276,10 @@ async function sync(manual = false) {
       let histChanged = false;
       const rl = remote && remote.data && remote.data.library;
       if (rl && (Number(rl.modified) || 0) > lib.modified) {
+        const keepWatch = lib.watch;
         lib = normLib(rl);
+        // "Da vedere": solo se il dispositivo che l'ha inviata la conosce (le versioni vecchie non la mandano)
+        if (!Array.isArray(rl.watch)) lib.watch = keepWatch;
         LS.set('lib', lib);
         libChanged = true;
       }
@@ -384,6 +387,36 @@ function topArtists(n) {
 // ============================================================ Libreria: azioni
 
 const isFav = (id) => lib.favorites.some((f) => f.id === id);
+
+// ============================================================ Da vedere (film e video lunghi), come nell'app
+const isWatch = (id) => (lib.watch || []).some((f) => f.id === id);
+function toggleWatch(v) {
+  lib.watch = lib.watch || [];
+  const i = lib.watch.findIndex((f) => f.id === v.id);
+  if (i >= 0) lib.watch.splice(i, 1);
+  else lib.watch.unshift({ ...libItem(v, v.kind === 'FILM' ? 'FILM' : 'VIDEO'), url: v.url || '' });
+  saveLib();
+  toast(i >= 0 ? 'Tolto da "Da vedere"' : '🕒 Aggiunto a "Da vedere": lo trovi in cima alla Home');
+}
+function removeWatch(id) {
+  if (!isWatch(id)) return;
+  lib.watch = lib.watch.filter((f) => f.id !== id);
+  saveLib();
+}
+
+// ============================================================ Riprendi da dove eri (video di almeno 10 minuti)
+const resumeMap = LS.get('resume', {});
+const RESUME_MIN = 600;
+function resumeSave(v, c, d) {
+  if (!v || !d || d < RESUME_MIN || v.kind === 'RADIO') return;
+  const id = String(v.id);
+  if (c > d - 90) { if (resumeMap[id]) { delete resumeMap[id]; LS.set('resume', resumeMap); } removeWatch(id); return; }
+  if (c < 30) return;
+  resumeMap[id] = Math.floor(c);
+  const keys = Object.keys(resumeMap);
+  if (keys.length > 200) delete resumeMap[keys[0]];
+  LS.set('resume', resumeMap);
+}
 
 function toggleFav(v) {
   const i = lib.favorites.findIndex((f) => f.id === v.id);
@@ -756,6 +789,7 @@ function filmShelves() {
   const yt = (q) => async () => (await api('search', { q, type: 'long' }, 3600000)).items;
   const ia = (params = {}) => async () => (await api('films', params, 3600000)).items;
   return [
+    watchShelf(),
     { title: 'Film completi su YouTube', style: 'wide', music: false, queue: false, load: yt('film completo italiano') },
     { title: 'Commedie', style: 'wide', music: false, queue: false, load: yt('film commedia completo italiano') },
     { title: 'Azione e avventura', style: 'wide', music: false, queue: false, load: yt('film azione completo in italiano') },
@@ -821,9 +855,12 @@ function musicShelves() {
   ];
 }
 
+const watchShelf = () => ({ title: '🕒 Da vedere', style: 'wide', music: false, queue: false, load: async () => (lib.watch || []).slice() });
+
 function videoShelves() {
   const recentVideo = history.filter((h) => !h.music);
   return [
+    watchShelf(),
     {
       title: 'Video per te', style: 'wide', music: false,
       load: async () => {
@@ -851,9 +888,9 @@ async function viewHome(args, token) {
   const view = $('#view');
   const m = musicShelves(), v = videoShelves();
   let shelves = filter === 'music' ? m : filter === 'video' ? v : filter === 'live' ? liveShelves() : filter === 'radio' ? radioShelves() : filter === 'film' ? filmShelves()
-    : [...m.slice(0, 2), v[0], ...m.slice(2), ...v.slice(1)];
+    : [...m.slice(0, 2), v[0], v[1], ...m.slice(2), ...v.slice(2)];
   // in cima: le tue playlist, poi visti/ascoltati di recente, poi il resto (come nell'app)
-  const first = ['Le tue playlist', 'Visti di recente', 'Ascoltati di recente'];
+  const first = ['🕒 Da vedere', 'Le tue playlist', 'Visti di recente', 'Ascoltati di recente'];
   shelves = shelves.map((x, i) => [x, first.includes(x.title) ? first.indexOf(x.title) - 10 : i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
   view.innerHTML = `
     ${filter === 'all' ? `<h1>${greeting()} 🎧</h1>` : ''}
@@ -913,6 +950,7 @@ async function viewLibrary(args) {
   const f = args.filter || 'all';
   const view = $('#view');
   const parts = [];
+  if (f === 'all' || f === 'watch') parts.push(...(lib.watch || []));
   if (f === 'all' || f === 'playlists') parts.push(...myPlaylistTiles());
   if (f === 'history') return viewHistory();
   if (f === 'all' || f === 'artists') parts.push(...byRecent(lib.artists.map((a) => ({ ...a, thumb: a.thumb || artImg[a.title.toLowerCase()] || '' }))));
@@ -921,7 +959,7 @@ async function viewLibrary(args) {
   view.innerHTML = `
     <h1>La tua libreria</h1>
     <div class="chips">
-      ${[['all', 'Tutto'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === f ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+      ${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === f ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
       <button class="chip" id="libNewPl">＋ Nuova playlist</button>
       <button class="chip" id="libSpotify">Importa da Spotify</button>
     </div>
@@ -934,7 +972,7 @@ async function viewLibrary(args) {
 function viewHistory() {
   const items = history.slice(0, 150).map(histItem);
   $('#view').innerHTML = `<h1>Cronologia</h1>
-    <div class="chips">${[['all', 'Tutto'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === 'history' ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+    <div class="chips">${[['all', 'Tutto'], ['watch', '🕒 Da vedere'], ['playlists', 'Playlist'], ['artists', 'Artisti'], ['channels', 'Canali'], ['radios', '📻 Radio'], ['history', 'Cronologia']].map(([k, l]) => `<button class="chip ${k === 'history' ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
     ${items.length ? '<button class="chip" id="histClear">🗑 Cancella tutto</button>' : ''}</div>
     <p class="sub">Tieni premuto (o tasto destro / ⋯) su un brano per toglierlo.</p>
     ${items.length ? tracksHTML(items, { source: 'Cronologia' }) : '<div class="empty">La cronologia è vuota</div>'}`;
@@ -1325,6 +1363,7 @@ function showItemMenu(l, idx, x, y) {
   if (id.startsWith('tile:') || id === 'radio-search') return;
   if (v.kind === 'FILM') {
     entries.push({ label: '▶ Guarda il film', run: () => playFilm(v) });
+    entries.push({ label: isWatch(v.id) ? '✓ Togli da "Da vedere"' : '🕒 Aggiungi a "Da vedere"', run: () => { toggleWatch(v); render(); } });
     entries.push({ label: '↗ Apri su archive.org', run: () => window.open('https://archive.org/details/' + id.slice(5), '_blank') });
     return showMenu(entries, x, y);
   }
@@ -1356,6 +1395,7 @@ function showItemMenu(l, idx, x, y) {
     entries.push('-');
     entries.push({ label: isFav(v.id) ? '♥ Rimuovi da Mi piace' : '♡ Mi piace', run: () => toggleFav(v) });
     entries.push({ label: '＋ Aggiungi o togli da playlist…', run: () => setTimeout(() => playlistPicker(v), 0) });
+    entries.push({ label: isWatch(v.id) ? '✓ Togli da "Da vedere"' : '🕒 Aggiungi a "Da vedere"', run: () => { toggleWatch(v); render(); } });
     if (l.local) entries.push({ label: '✕ Rimuovi da questa playlist', run: () => { const pl = lib.playlists[l.local]; if (pl) { lib.playlists[l.local] = pl.filter((x2) => x2.id !== v.id); saveLib(); render(); } } });
     entries.push('-');
     const artist = cleanArtist(v.author);
@@ -1527,9 +1567,22 @@ function initMedia() {
     }
     refreshPlayButton();
   });
-  m.addEventListener('pause', () => { pl.playing = false; refreshPlayButton(); });
+  m.addEventListener('pause', () => {
+    pl.playing = false;
+    refreshPlayButton();
+    const t = localTimes();
+    if (!pl.music) resumeSave(currentItem(), t.c, t.d);
+  });
+  // ogni 10 s salvo il punto dei video lunghi
+  m.addEventListener('timeupdate', () => {
+    if (pl.music || Date.now() - (pl.resumeSavedAt || 0) < 10000) return;
+    pl.resumeSavedAt = Date.now();
+    const t = localTimes();
+    resumeSave(currentItem(), t.c, t.d);
+  });
   m.addEventListener('ended', () => {
     pl.playing = false;
+    if (!pl.music) { const t = localTimes(); if (t.d && t.c > t.d - 120) resumeSave(currentItem(), t.d, t.d); }
     if (isHouse()) return; // insieme alle stanze: il brano dopo lo decide la casa
     // stream interrotto a metà (non è davvero finito): riprendo da lì invece di saltare al successivo
     const v = currentItem();
@@ -1599,7 +1652,26 @@ function playCurrent() {
   pl.offset = 0;
   pl.lastProgress = Date.now();
   const m = media();
-  m.src = v.kind === 'RADIO' ? radioSrc(v) : v.kind === 'FILM' ? v.url : srcFor(v, pl.music ? 'audio' : 'video');
+  // video lunghi e film: riparto da dove l'avevo lasciato (le canzoni no)
+  const saved = !pl.music && v.kind !== 'RADIO' ? Number(resumeMap[String(v.id)] || 0) : 0;
+  const knownLen = itemSeconds(v);
+  const canResume = saved > 30 && (!knownLen || saved < knownLen - 60);
+  if (canResume && v.kind !== 'FILM') {
+    // dal server: lo stream riparte direttamente da quel punto
+    pl.offset = saved;
+    m.src = srcFor(v, 'video', saved);
+  } else {
+    m.src = v.kind === 'RADIO' ? radioSrc(v) : v.kind === 'FILM' ? v.url : srcFor(v, pl.music ? 'audio' : 'video');
+  }
+  if (canResume) {
+    const once = () => {
+      m.removeEventListener('loadedmetadata', once);
+      // stream con durata nota: mi sposto io; altrimenti è già partito dal punto giusto
+      if (isFinite(m.duration) && m.duration > 0 && m.currentTime < 5) { pl.offset = 0; m.currentTime = saved; }
+      toast('⏯ Riprendo da ' + fmtTime(saved));
+    };
+    m.addEventListener('loadedmetadata', once);
+  }
   m.play().catch(() => { /* serve un tocco dell'utente */ });
   updateNowPlaying();
   if (v.kind !== 'RADIO' && v.kind !== 'FILM' && pl.idx >= pl.queue.length - 2) extendQueue();

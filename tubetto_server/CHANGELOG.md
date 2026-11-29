@@ -1,3 +1,9 @@
+# 1.6.5 (allineata all'app 2.1.4)
+- 🕒 "Da vedere": ⋯ → Aggiungi a "Da vedere" su video e film; la lista è in cima alla Home (Tutti, Video, Film)
+  e nella Libreria (filtro 🕒 Da vedere). Si sincronizza con l'app; a fine visione esce da sola.
+- ⏯ Riprendi da dove eri: video e film di almeno 10 minuti ripartono dal punto in cui li avevi lasciati
+  (canzoni e radio no).
+
 # 1.6.4
 - TV in DLNA spenta (es. Sony del salotto): Tubetto prova ad accenderla; se resta spenta NON le manda niente
   (in standby la riceveva lo stesso e la barra luminosa continuava a lampeggiare). Messaggio "la TV è spenta".
