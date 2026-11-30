@@ -338,3 +338,8 @@ input[type=range] { accent-color: var(--accent); }
 .roomrow .ron { color: #2e9e4f; }
 .roomhead { padding: 6px 10px; font-size: 12px; color: var(--muted, #667); }
 .roomrow .iconpad { width: 34px; display: inline-block; }
+
+/* ---------- Profilo: ✕ per togliere artisti e generi ---------- */
+#modalBox .chip .x { margin-left: 6px; opacity: .55; font-size: 11px; padding: 0 2px; }
+#modalBox .chip .x:hover { opacity: 1; }
+#modalBox .chip[data-g]:not(.active) .x { display: none; }

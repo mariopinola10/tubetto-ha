@@ -1,3 +1,9 @@
+# 1.6.7 (allineata all'app 2.1.6)
+- Profilo e gusti: ✕ per togliere artisti e generi; mentre scrivi un artista compaiono i suggerimenti
+  (artisti ascoltati + ricerca su YouTube Music). In modifica non servono più almeno 3 artisti.
+- Brano musicale in solo audio: il tasto 🎬 del player passa al video dello stesso brano, dallo stesso punto;
+  la coda resta musicale.
+
 # 1.6.6 (allineata all'app 2.1.5)
 - 🎯 "Sul tema" in Home (Tutti e Video): dall'ultimo video visto, video simili (stesso argomento o genere) alternati
   alle uscite dell'ultimo mese con le stesse parole chiave (es. calcio Napoli → ultimi video sul Napoli).

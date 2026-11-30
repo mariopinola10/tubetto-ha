@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.6.6';
+const APP_VERSION = '1.6.7';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -676,6 +676,8 @@ const profile = LS.get('profile', { name: '', genres: [], done: false });
 const saveProfile = () => LS.set('profile', profile);
 const genreQueries = () => profile.genres.map((g) => (GENRES.find((x) => x[0] === g) || [])[1]).filter(Boolean);
 
+const artistChip = (n, on) => `<button class="chip ${on ? 'active' : ''}" data-a="${esc(n)}">${esc(n)}<span class="x" title="Togli">✕</span></button>`;
+
 function openProfile(first = false) {
   const followed = lib.artists.map((a) => a.id);
   const names = [...SUGGESTED_ARTISTS, ...followed.filter((f) => !SUGGESTED_ARTISTS.some((a) => a.toLowerCase() === f.toLowerCase()))];
@@ -685,11 +687,11 @@ function openProfile(first = false) {
     <div class="hint">Scegli qualche artista e genere: la Home partirà già con la musica che ti piace.</div>
     <label>Come ti chiami?</label>
     <input type="text" id="prName" value="${esc(profile.name)}" placeholder="Il tuo nome">
-    <label>Artisti: scegline almeno 3</label>
-    <div class="chips" id="prArtists">${names.map((n) => `<button class="chip ${isOn(n) ? 'active' : ''}" data-a="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-    <div class="row-add"><input type="text" id="prOther" placeholder="Altro artista…"><button class="secondary" id="prAdd">Aggiungi</button></div>
-    <label>Generi</label>
-    <div class="chips" id="prGenres">${GENRES.map(([g]) => `<button class="chip ${profile.genres.includes(g) ? 'active' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <label>${first ? 'Artisti: scegline almeno 3' : 'Artisti (tocca per scegliere, ✕ per togliere)'}</label>
+    <div class="chips" id="prArtists">${names.map((n) => artistChip(n, isOn(n))).join('')}</div>
+    <div class="row-add"><input type="text" id="prOther" placeholder="Altro artista… (scrivi: ti suggerisco i nomi)" list="prSuggest" autocomplete="off"><datalist id="prSuggest"></datalist><button class="secondary" id="prAdd">Aggiungi</button></div>
+    <label>${first ? 'Generi' : 'Generi (tocca per scegliere, ✕ per togliere)'}</label>
+    <div class="chips" id="prGenres">${GENRES.slice().sort((a, b) => (profile.genres.includes(b[0]) ? 1 : 0) - (profile.genres.includes(a[0]) ? 1 : 0)).map(([g]) => `<button class="chip ${profile.genres.includes(g) ? 'active' : ''}" data-g="${esc(g)}">${esc(g)}<span class="x" title="Togli">✕</span></button>`).join('')}</div>
     <div class="btns">
       <button class="secondary" id="prSkip">${first ? 'Salta' : 'Annulla'}</button>
       <button class="primary" id="prSave">${first ? 'Inizia' : 'Salva'}</button>
@@ -697,14 +699,44 @@ function openProfile(first = false) {
   $('#modal').classList.remove('hidden');
   $('#modalBox').querySelectorAll('.chips').forEach((box) => box.addEventListener('click', (e) => {
     const b = e.target.closest('.chip');
-    if (b) b.classList.toggle('active');
+    if (!b) return;
+    // ✕: toglie (gli artisti aggiunti spariscono, quelli proposti e i generi si deselezionano)
+    if (e.target.closest('.x')) {
+      if (b.dataset.a && !SUGGESTED_ARTISTS.some((a) => a.toLowerCase() === b.dataset.a.toLowerCase())) b.remove();
+      else b.classList.remove('active');
+      return;
+    }
+    b.classList.toggle('active');
   }));
+  // suggerimenti mentre scrivi: artisti ascoltati + ricerca su YouTube Music
+  const known = [...new Set([...history.filter((h) => h.music).map((h) => cleanArtist(h.author)), ...names].filter(Boolean))];
+  let sugT = null;
+  $('#prOther').addEventListener('input', () => {
+    clearTimeout(sugT);
+    const q = $('#prOther').value.trim();
+    if (q.length < 2) return;
+    sugT = setTimeout(async () => {
+      const local = known.filter((n) => n.toLowerCase().includes(q.toLowerCase())).slice(0, 5);
+      let online = [];
+      try { online = (await api('search', { q, type: 'artists' }, 600000)).items.map((x) => x.title); } catch (e) { /* solo locali */ }
+      if ($('#prOther').value.trim() !== q) return;
+      const all = [...new Map([...local, ...online].filter(Boolean).map((n) => [n.toLowerCase(), n])).values()].slice(0, 10);
+      $('#prSuggest').innerHTML = all.map((n) => `<option value="${esc(n)}"></option>`).join('');
+    }, 350);
+  });
   const addOther = () => {
     const n = $('#prOther').value.trim();
     if (!n) return;
-    $('#prArtists').insertAdjacentHTML('beforeend', `<button class="chip active" data-a="${esc(n)}">${esc(n)}</button>`);
+    const ex = $$('#prArtists .chip').find((b) => (b.dataset.a || '').toLowerCase() === n.toLowerCase());
+    if (ex) ex.classList.add('active');
+    else $('#prArtists').insertAdjacentHTML('beforeend', artistChip(n, true));
     $('#prOther').value = '';
   };
+  $('#prOther').addEventListener('change', () => {
+    // scelto dalla lista dei suggerimenti: lo aggiungo subito
+    const v = $('#prOther').value.trim();
+    if (v && [...$('#prSuggest').options].some((o) => o.value === v)) addOther();
+  });
   $('#prAdd').onclick = addOther;
   $('#prOther').onkeydown = (e) => { if (e.key === 'Enter') addOther(); };
   $('#prSkip').onclick = () => { if (first) { profile.done = true; saveProfile(); } closeModal(); };
@@ -712,7 +744,7 @@ function openProfile(first = false) {
     const name = $('#prName').value.trim();
     const artists = $$('#prArtists .chip.active').map((b) => b.dataset.a);
     if (!name) { toast('Scrivi il tuo nome'); $('#prName').focus(); return; }
-    if (artists.length < 3) { toast('Scegli almeno 3 artisti'); return; }
+    if (first && artists.length < 3) { toast('Scegli almeno 3 artisti'); return; }
     profile.name = name;
     profile.genres = $$('#prGenres .chip.active').map((b) => b.dataset.g);
     profile.done = true;
@@ -2342,6 +2374,22 @@ function bind() {
       toast(pl.tvVideoNow ? '📺 Sulla TV: video di YouTube' : '📺 Sulla TV: copertina');
       if (currentItem()) houseSend();
       if (!bothLocal()) return;
+    }
+    // brano musicale in solo audio: passa al video dello stesso brano, dallo stesso punto (la coda resta musica)
+    const cur = currentItem();
+    const m = media();
+    if (pl.music && cur && cur.kind !== 'RADIO' && cur.kind !== 'FILM' && !m.src.includes('/video/')) {
+      const t = Math.floor(localTimes().c);
+      pl.offset = t;
+      m.src = srcFor(cur, 'video', t);
+      m.addEventListener('loadedmetadata', function once() {
+        m.removeEventListener('loadedmetadata', once);
+        if (isFinite(m.duration) && m.duration > 0 && t > 2) { pl.offset = 0; m.currentTime = t; }
+      });
+      m.play().catch(() => null);
+      vp.classList.remove('off');
+      toast('🎬 Video di questo brano (la coda continua in audio)');
+      return;
     }
     if (vp.classList.contains('off')) {
       vp.classList.remove('off');
