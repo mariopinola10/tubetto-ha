@@ -15,7 +15,7 @@ import { resolve, applyConfig, getStats, setQuality, reportBroken, prefetch } fr
 import * as house from './house.mjs';
 import * as extras from './extras.mjs';
 
-const VERSION = '1.6.8';
+const VERSION = '1.7.0';
 const PORT = 8099; // 8095 è di Music Assistant
 const WEB = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../web');
 const DATA = fs.existsSync('/data') ? '/data' : path.resolve('./data');
@@ -835,6 +835,21 @@ const server = http.createServer(async (req, res) => {
         }
         const players = (b.players || []).filter((x) => typeof x === 'string' && x.startsWith('media_player.'));
         const r = await withMaRetry(() => houseItems(players, items, b.music !== false, !!b.tvVideo, b.video || {}, b.youtubeApp !== false));
+        // "Continua su…" dall'app: riparte dallo stesso secondo
+        const startAt = Math.max(0, Number(b.startAt) || 0);
+        if (startAt > 5) {
+          setTimeout(async () => {
+            for (const p of players) {
+              try {
+                const hv = roomSessions.get(p);
+                const ent = house.videoOf(p);
+                if (hv && ent && !house.isCast(ent)) await seekHouseVideo(startAt, hv);
+                else await house.command([p], 'seek', startAt);
+                log('[casa] continua da', startAt, 's su', p);
+              } catch (e) { log('[casa] salto a', startAt, 's non riuscito su', p, e.message); }
+            }
+          }, 6000);
+        }
         return sendJson(res, 200, { ok: true, count: items.length, items, ...r });
       }
       if (op === 'house/cmd' && req.method === 'POST') {

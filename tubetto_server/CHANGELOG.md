@@ -1,3 +1,13 @@
+# 1.7.0 (allineata all'app 2.2.0)
+- Tema: come il dispositivo, chiaro, scuro o automatico (scuro dalle 20 alle 7), in Impostazioni.
+- Niente più emoji: icone monocromatiche nel player, etichette pulite negli scaffali e nei menu.
+- Sincronizzazione elemento per elemento: ogni preferito, playlist, artista, canale e "Da vedere" ha la sua data
+  di aggiunta o cancellazione; due dispositivi che cambiano cose diverse non si sovrascrivono più.
+- Timer di spegnimento (minuti o a fine brano) nelle Impostazioni.
+- Barra rossa sulle miniature dei video lasciati a metà.
+- Uscite: ▶ su una stanza riparte dallo stesso secondo a cui sei nel browser; dall'app arriva "Continua su…".
+- Controlli automatici prima della pubblicazione (sintassi e versioni): workflow aggiornato.
+
 # 1.6.8 (allineata all'app 2.1.7)
 - Due opzioni separate in Impostazioni: 🗣 "Salta parti parlate, intro e finali nei brani" e
   ⏭ "SponsorBlock: salta sponsor e autopromozioni" (prima il web non saltava niente).

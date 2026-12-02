@@ -13,8 +13,9 @@
   --heart: #D6336C;
   --player-h: 84px;
 }
+/* Tema: come il dispositivo (predefinito), oppure chiaro/scuro/automatico scelto in Impostazioni (data-theme) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  html:not([data-theme="light"]) {
     --bg: #111A24;
     --surface: #1A2633;
     --surface2: #213141;
@@ -27,6 +28,19 @@
     --border: #2A3B4C;
     --shadow: 0 2px 10px rgba(0, 0, 0, .35);
   }
+}
+html[data-theme="dark"] {
+    --bg: #111A24;
+    --surface: #1A2633;
+    --surface2: #213141;
+    --side: #152130;
+    --text: #EAF2FA;
+    --text2: #A9B8C6;
+    --accent: #4DB3F5;
+    --accent-dark: #2E9BE0;
+    --accent-soft: #1F3A55;
+    --border: #2A3B4C;
+    --shadow: 0 2px 10px rgba(0, 0, 0, .35);
 }
 
 * { box-sizing: border-box; }
@@ -343,3 +357,12 @@ input[type=range] { accent-color: var(--accent); }
 #modalBox .chip .x { margin-left: 6px; opacity: .55; font-size: 11px; padding: 0 2px; }
 #modalBox .chip .x:hover { opacity: 1; }
 #modalBox .chip[data-g]:not(.active) .x { display: none; }
+
+/* ---------- Icone (SVG monocromatiche al posto delle emoji) ---------- */
+.ico { width: 20px; height: 20px; fill: currentColor; vertical-align: middle; display: inline-block; }
+.iconbtn.big .ico { width: 26px; height: 26px; }
+.vol .ico { width: 18px; height: 18px; opacity: .8; }
+#pbOutput .count { font-size: 11px; font-weight: 700; margin-left: 2px; vertical-align: top; }
+.roomrow .rtag { font-size: 10px; padding: 1px 5px; border-radius: 6px; background: var(--surface2); color: var(--text2); }
+.card .img { position: relative; }
+.card .resumebar { position: absolute; left: 0; bottom: 0; height: 3px; background: #E53935; border-radius: 0 2px 2px 0; }
