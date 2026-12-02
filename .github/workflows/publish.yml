@@ -34,6 +34,22 @@ jobs:
           rm -rf _x
           echo "## Pubblicato $ZIP" >> "$GITHUB_STEP_SUMMARY"
 
+      # Rete di sicurezza: se c'è un errore di sintassi o le versioni non coincidono, non si pubblica niente
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Controlli (sintassi e versioni)
+        run: |
+          set -e
+          for f in tubetto_server/server/*.mjs tubetto_server/web/*.js; do
+            node --check "$f" || { echo "::error file=$f::Errore di sintassi"; exit 1; }
+          done
+          V=$(grep '^version' tubetto_server/config.yaml | cut -d'"' -f2)
+          grep -q "VERSION = '$V'" tubetto_server/server/server.mjs || { echo "::error::server.mjs non è alla versione $V"; exit 1; }
+          grep -q "APP_VERSION = '$V'" tubetto_server/web/app.js || { echo "::error::app.js non è alla versione $V"; exit 1; }
+          echo "Controlli superati: versione $V" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Salva
         run: |
           git config user.name "tubetto-pubblica"
@@ -42,3 +58,4 @@ jobs:
           if git diff --cached --quiet; then echo "Nessuna modifica"; exit 0; fi
           git commit -m "Add-on Tubetto Server $(grep '^version' tubetto_server/config.yaml | cut -d'"' -f2)"
           git push
+          
