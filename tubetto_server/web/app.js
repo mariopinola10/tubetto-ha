@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.6.7';
+const APP_VERSION = '1.6.8';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -1529,6 +1529,8 @@ function openSettings() {
     <button class="secondary" id="sProfile" style="margin-top:8px">👤 Profilo e gusti musicali${profile.name ? ' (' + esc(profile.name) + ')' : ''}</button>
     <button class="secondary" id="sAccount" style="margin-top:8px">🔐 Accesso YouTube (facoltativo)</button>
     <button class="secondary" id="sHistory" style="margin-top:8px">🗑 Cronologia: vedi o cancella</button>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="sTalk" ${LS.get('skipTalk', true) ? 'checked' : ''}> 🗣 Salta parti parlate, intro e finali nei brani</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sSponsor" ${LS.get('skipSponsor', true) ? 'checked' : ''}> ⏭ SponsorBlock: salta sponsor e autopromozioni</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sTvOwn" ${LS.get('tvOwnStream', false) ? 'checked' : ''}> 📺 Video sulle TV Google Cast tramite Tubetto Server (senza pubblicità, meno stabile) invece dell'app YouTube della TV</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="sTvVideo" ${LS.get('tvVideo2', false) ? 'checked' : ''}> 📺 Musica sulla TV: mostra il video di YouTube invece della copertina</label>
     <label>Repository GitHub (utente/repo)</label>
@@ -1545,6 +1547,8 @@ function openSettings() {
   $('#modal').classList.remove('hidden');
   $('#sTvVideo').addEventListener('change', (e) => LS.set('tvVideo2', e.target.checked));
   $('#sTvOwn').addEventListener('change', (e) => LS.set('tvOwnStream', e.target.checked));
+  $('#sTalk').addEventListener('change', (e) => LS.set('skipTalk', e.target.checked));
+  $('#sSponsor').addEventListener('change', (e) => LS.set('skipSponsor', e.target.checked));
   api('status').then((st) => {
     const s = st.stream || {};
     $('#testResult').textContent = [
@@ -1656,6 +1660,7 @@ function initMedia() {
   });
   // ogni 10 s salvo il punto dei video lunghi
   m.addEventListener('timeupdate', () => {
+    if (!isHouse()) checkSkips();
     if (pl.music || Date.now() - (pl.resumeSavedAt || 0) < 10000) return;
     pl.resumeSavedAt = Date.now();
     const t = localTimes();
@@ -1755,7 +1760,34 @@ function playCurrent() {
   }
   m.play().catch(() => { /* serve un tocco dell'utente */ });
   updateNowPlaying();
+  loadSkips(v);
   if (v.kind !== 'RADIO' && v.kind !== 'FILM' && pl.idx >= pl.queue.length - 2) extendQueue();
+}
+
+// ============================================================ Parti da saltare (SponsorBlock), come nell'app
+function loadSkips(v) {
+  pl.skips2 = [];
+  pl.skipFor = v && v.id;
+  if (!v || v.kind === 'RADIO' || v.kind === 'FILM') return;
+  const cats = [];
+  if (LS.get('skipSponsor', true)) cats.push('sponsor', 'selfpromo');
+  if (pl.music && LS.get('skipTalk', true)) cats.push('music_offtopic', 'intro', 'outro');
+  if (!cats.length) return;
+  api('skips', { id: v.id, cats: cats.join(',') }, 3600000).then((d) => {
+    if (pl.skipFor === v.id) pl.skips2 = d.segments || [];
+  }).catch(() => null);
+}
+
+function checkSkips() {
+  const segs = pl.skips2 || [];
+  if (!segs.length) return;
+  const m = media();
+  const t = localTimes();
+  const s = segs.find((x) => t.c >= x.start && t.c < x.end - 0.5);
+  if (!s) return;
+  if (!t.live) { m.currentTime = Math.min(s.end, (t.d || s.end) - 0.5); }
+  else { const v = currentItem(); pl.offset = Math.floor(s.end); m.src = srcFor(v, m.src.includes('/video/') ? 'video' : 'audio', pl.offset); m.play().catch(() => null); }
+  toast(s.category === 'sponsor' || s.category === 'selfpromo' ? '⏭ Sponsor saltato' : '⏭ Parte parlata saltata');
 }
 
 function onMediaError() {

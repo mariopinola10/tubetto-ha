@@ -1,3 +1,7 @@
+# 1.6.8 (allineata all'app 2.1.7)
+- Due opzioni separate in Impostazioni: 🗣 "Salta parti parlate, intro e finali nei brani" e
+  ⏭ "SponsorBlock: salta sponsor e autopromozioni" (prima il web non saltava niente).
+
 # 1.6.7 (allineata all'app 2.1.6)
 - Profilo e gusti: ✕ per togliere artisti e generi; mentre scrivi un artista compaiono i suggerimenti
   (artisti ascoltati + ricerca su YouTube Music). In modifica non servono più almeno 3 artisti.

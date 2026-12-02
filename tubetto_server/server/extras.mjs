@@ -245,3 +245,26 @@ export async function filmUrl(q) {
   if (!mp4) throw new Error('Questo film non ha una versione MP4 riproducibile');
   return { url: 'https://archive.org/download/' + id + '/' + mp4.name.split('/').map(encodeURIComponent).join('/') };
 }
+
+
+// ------------------------------------------------------------------ SponsorBlock (come nell'app)
+/** Parti da saltare: ?id=VIDEO&cats=sponsor,selfpromo,music_offtopic,intro,outro */
+export async function skips(q) {
+  const id = String(q.get('id') || '');
+  const cats = String(q.get('cats') || '').split(',').filter((c) => /^[a-z_]+$/.test(c));
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id) || !cats.length) return { segments: [] };
+  const crypto = await import('node:crypto');
+  const prefix = crypto.createHash('sha256').update(id).digest('hex').slice(0, 4);
+  const url = `https://sponsor.ajay.app/api/skipSegments/${prefix}?categories=${encodeURIComponent(JSON.stringify(cats))}&actionType=skip`;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return { segments: [] };
+    const arr = await r.json();
+    const v = (arr || []).find((x) => x.videoID === id);
+    const segs = ((v && v.segments) || []).map((x) => ({ start: x.segment[0], end: x.segment[1], category: x.category }))
+      .filter((x) => x.end - x.start >= 1).sort((a, b) => a.start - b.start);
+    return { segments: segs };
+  } catch (e) {
+    return { segments: [] };
+  }
+}
