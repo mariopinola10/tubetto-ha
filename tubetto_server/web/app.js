@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.2';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -1103,7 +1103,7 @@ async function viewSearch(args, token) {
     const items = d.items || [];
     const box = $('#results');
     if (!items.length) return (box.innerHTML = '<div class="empty">Nessun risultato</div>');
-    if (type === 'songs') box.innerHTML = tracksHTML(items);
+    if (type === 'songs') box.innerHTML = tracksHTML(items, { queue: false }); // brano scelto + simili, non le altre versioni trovate
     else if (type === 'videos' || type === 'live' || type === 'film') box.innerHTML = gridHTML(items, { style: 'wide', music: false, queue: type === 'videos' });
     else box.innerHTML = gridHTML(items, { queue: false });
   } catch (e) {
@@ -1743,6 +1743,7 @@ function initMedia() {
     }
     refreshPlayButton();
   });
+  m.addEventListener('play', () => { pl.playing = true; refreshPlayButton(); });
   m.addEventListener('pause', () => {
     pl.playing = false;
     refreshPlayButton();
@@ -1779,8 +1780,17 @@ function initMedia() {
 }
 
 function refreshPlayButton() {
-  const playing = isHouse() ? !!pl.houseActive : pl.playing;
-  $('#pbPlay').textContent = isHouse() ? (playing ? '⏹' : '▶') : playing ? '⏸' : '▶';
+  const m = media();
+  const playing = isHouse() ? !!pl.houseActive : (pl.playing || (!!m && !m.paused && !m.ended));
+  const b = $('#pbPlay');
+  const want = playing ? 'pause' : 'play';
+  if (b.dataset.icon !== want) {
+    b.dataset.icon = want;
+    b.innerHTML = playing
+      ? '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>'
+      : '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    b.title = playing ? 'Pausa' : 'Riproduci';
+  }
   const v = currentItem();
   document.title = (playing ? '▶ ' : '') + (v ? v.title + ' — Tubetto' : 'Tubetto');
 }
@@ -2033,6 +2043,8 @@ function togglePlay() {
   const m = media();
   if (m.paused) m.play().catch(() => null);
   else m.pause();
+  pl.playing = !m.paused;
+  refreshPlayButton();
 }
 
 function updateNowPlaying() {

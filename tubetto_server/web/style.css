@@ -366,3 +366,5 @@ input[type=range] { accent-color: var(--accent); }
 .roomrow .rtag { font-size: 10px; padding: 1px 5px; border-radius: 6px; background: var(--surface2); color: var(--text2); }
 .card .img { position: relative; }
 .card .resumebar { position: absolute; left: 0; bottom: 0; height: 3px; background: #E53935; border-radius: 0 2px 2px 0; }
+.playbtn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.playbtn svg { width: 22px; height: 22px; fill: currentColor; }

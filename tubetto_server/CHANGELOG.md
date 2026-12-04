@@ -1,3 +1,9 @@
+# 1.7.2
+- Ricerca brani: toccando un risultato parte quel brano e poi brani simili, non le altre versioni della stessa canzone.
+
+# 1.7.1
+- Tasto play/pausa del player: icona sempre allineata allo stato reale, ora si può mettere in pausa.
+
 # 1.7.0 (allineata all'app 2.2.0)
 - Tema: come il dispositivo, chiaro, scuro o automatico (scuro dalle 20 alle 7), in Impostazioni.
 - Niente più emoji: icone monocromatiche nel player, etichette pulite negli scaffali e nei menu.
