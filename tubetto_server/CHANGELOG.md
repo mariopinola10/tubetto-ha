@@ -1,3 +1,7 @@
+# 1.8.0
+- Nuovi scaffali "Video musicali per te" e "Video di <artista>": videoclip ufficiali di artisti seguiti, più ascoltati e dei preferiti.
+- Coda di videoclip: parte con il video e prosegue con altri videoclip simili (radio di YouTube Music in modalità video).
+
 # 1.7.2
 - Ricerca brani: toccando un risultato parte quel brano e poi brani simili, non le altre versioni della stessa canzone.
 

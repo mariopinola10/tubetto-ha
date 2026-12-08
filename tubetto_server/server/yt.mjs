@@ -100,6 +100,7 @@ export const OPS = {
       case 'channels': return { items: await searchKind(query, P.channels, 'CHANNEL') };
       case 'live': return { items: (await searchKind(query, P.live, 'VIDEO')).slice(0, 16) };
       case 'long': return { items: (await searchKind(query, P.long, 'VIDEO')).slice(0, 20) };
+      case 'clips': return { items: await musicVideos(query) };
       case 'recent': return { items: (await searchKind(query, P.month, 'VIDEO')).slice(0, 20) };
       default: return { items: await searchKind(query, P.videos, 'VIDEO') };
     }
@@ -108,7 +109,7 @@ export const OPS = {
   async related(q) {
     const id = q.get('id');
     if (!id) return { items: [] };
-    return { items: await related(id, q.get('music') !== '0') };
+    return { items: await related(id, q.get('music') !== '0', q.get('videos') === '1') };
   },
 
   async foryou(q) {
@@ -212,6 +213,22 @@ async function searchKind(query, params, kind) {
   return collect(await post('search', 'WEB', { query, params })).filter((i) => i.kind === kind);
 }
 
+// Videoclip ufficiali di un artista: niente testi, audio, live interi, shorts
+const NOT_A_CLIP = /(lyric|testo|\baudio\b|visualizer|karaoke|reaction|cover|tutorial|live at|concerto completo|full concert|intervista|interview|\bshorts?\b)/i;
+async function musicVideos(artist) {
+  const a = artist.toLowerCase();
+  const seen = new Set();
+  return (await searchKind(artist + ' official video', P.videos, 'VIDEO')).filter((v) => {
+    const s = seconds(v.duration || '');
+    if (!s || s < 90 || s > 600 || NOT_A_CLIP.test(v.title)) return false;
+    if (!v.title.toLowerCase().includes(a) && !cleanArtist(v.author || '').toLowerCase().includes(a)) return false;
+    const k = v.title.toLowerCase().replace(/[(\[].*?[)\]]/g, '').replace(/[^\p{L}0-9]+/gu, ' ').trim();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 15);
+}
+
 async function searchMusic(query) {
   let list = [];
   try {
@@ -231,11 +248,12 @@ async function searchArtists(query) {
   return ch.map((c) => ({ ...c, id: c.title, author: 'Artista', kind: 'ARTIST', channelId: c.id }));
 }
 
-export async function related(id, music) {
+export async function related(id, music, videos = false) {
   let list = null;
   if (music) {
     try {
-      const r = collect(await post('next', 'WEB_REMIX', { videoId: id, playlistId: 'RDAMVM' + id, isAudioOnly: true }, YTM)).filter((i) => i.kind === 'VIDEO');
+      // videos: radio di YouTube Music in modalità video (videoclip ufficiali, non copertine fisse)
+      const r = collect(await post('next', 'WEB_REMIX', { videoId: id, playlistId: 'RDAMVM' + id, isAudioOnly: !videos }, YTM)).filter((i) => i.kind === 'VIDEO');
       if (r.length > 1) list = r;
     } catch (e) { /* ripiego */ }
   }

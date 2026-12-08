@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.8.0';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -606,7 +606,7 @@ const stale = (token) => token !== renderToken;
 /** Registra una lista di elementi cliccabili e restituisce il suo id. */
 function regList(items, opts = {}) {
   const id = opts.id || 'l' + ++listSeq;
-  lists[id] = { items, queue: opts.queue !== false, music: opts.music !== false, local: opts.local || null, source: opts.source || '' };
+  lists[id] = { items, queue: opts.queue !== false, music: opts.music !== false, clips: !!opts.clips, local: opts.local || null, source: opts.source || '' };
   return id;
 }
 
@@ -965,6 +965,19 @@ function musicShelves() {
         return out;
       },
     },
+    {
+      title: 'Video musicali per te', style: 'wide', music: false, clips: true,
+      load: async () => {
+        // videoclip ufficiali: artisti seguiti, più ascoltati e dei brani che ti piacciono, uno per artista a giro
+        const names = [...new Set([...lib.artists.map((a) => a.id), ...topArtists(6), ...lib.favorites.map((f) => cleanArtist(f.author))]
+          .filter((n) => n && n.length >= 2).map((n) => n.trim()))].filter((n, i, all) => all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i).slice(0, 8);
+        const l2 = await Promise.all(names.map((n) => api('search', { q: n, type: 'clips' }, 3600000).then((d) => d.items.slice(0, 5)).catch(() => [])));
+        const out = [];
+        for (let i = 0; i < 5; i++) for (const l of l2) if (l[i] && !out.some((x) => x.id === l[i].id)) out.push(l[i]);
+        return out.slice(0, 30);
+      },
+    },
+    ...(top ? [{ title: 'Video di ' + top, style: 'wide', music: false, clips: true, load: async () => (await api('search', { q: top, type: 'clips' }, 3600000)).items }] : []),
     { title: 'Hit del momento in Italia', load: async () => (await api('charts', {}, 1800000)).items.slice(0, 30) },
     { title: 'Nuove uscite', load: async () => (await api('news', {}, 1800000)).items.slice(0, 24) },
     { title: 'Ascoltati di recente', load: async () => recentMusic.slice(0, 18).map(histItem) },
@@ -1072,7 +1085,7 @@ async function viewHome(args, token) {
     const el = $('#shelf' + i);
     if (!el) return;
     if (!items || !items.length) return el.remove();
-    el.innerHTML = `<div class="shelf-head"><h2>${esc(s.title)}</h2></div>` + rowHTML(items, { style: s.style, queue: s.queue !== false, music: s.music !== false, source: s.title });
+    el.innerHTML = `<div class="shelf-head"><h2>${esc(s.title)}</h2></div>` + rowHTML(items, { style: s.style, queue: s.queue !== false, music: s.music !== false, source: s.title, clips: !!s.clips });
   });
 }
 
@@ -1389,7 +1402,7 @@ function openItem(listId, idx, forcePlay = false) {
   // brano/video: la coda prosegue con gli altri della stessa lista
   if (l.queue) {
     const vids = l.items.filter((x) => !x.kind || x.kind === 'VIDEO');
-    playQueue(vids, Math.max(0, vids.indexOf(v)), l.music, l.source || lastSource);
+    playQueue(vids, Math.max(0, vids.indexOf(v)), l.music, l.source || lastSource, l.clips);
   } else {
     playQueue([v], 0, l.music, '');
   }
@@ -1748,7 +1761,7 @@ function initMedia() {
     pl.playing = false;
     refreshPlayButton();
     const t = localTimes();
-    if (!pl.music) resumeSave(currentItem(), t.c, t.d);
+    if (!pl.music && !pl.clips) resumeSave(currentItem(), t.c, t.d);
   });
   // ogni 10 s salvo il punto dei video lunghi
   m.addEventListener('timeupdate', () => {
@@ -1818,9 +1831,10 @@ function localTimes() {
   return { c: (pl.offset || 0) + (m.currentTime || 0), d: itemSeconds(v), live: true };
 }
 
-function playQueue(items, idx, music = true, source = '') {
+function playQueue(items, idx, music = true, source = '', clips = false) {
   if (!items || !items.length) return;
   pl.source = source || '';
+  pl.clips = !!clips; // videoclip: con il video, poi altri videoclip simili
   pl.queue = items.map((v) => ({ ...v }));
   pl.idx = Math.min(Math.max(0, idx), pl.queue.length - 1);
   pl.music = music;
@@ -1996,7 +2010,7 @@ async function extendQueue() {
   pl.extending = true;
   try {
     const last = pl.queue[pl.queue.length - 1];
-    const d = await api('related', { id: last.id, music: pl.music ? 1 : 0 }, 600000);
+    const d = await api('related', pl.clips ? { id: last.id, music: 1, videos: 1 } : { id: last.id, music: pl.music ? 1 : 0 }, 600000);
     const have = new Set(pl.queue.map((v) => v.id));
     const add = dedupe([...pl.queue, ...d.items]).filter((v) => !have.has(v.id)).slice(0, 20);
     pl.queue.push(...add);
