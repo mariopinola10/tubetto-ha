@@ -1,3 +1,7 @@
+# 1.10.0
+- Home: nuova sezione "Video musicali" (Musica resta solo audio): le tue playlist in video, videoclip per te e dei tuoi artisti, hit e nuove uscite in video.
+- Le playlist aperte da "Video musicali" partono con i videoclip: per i brani con copertina fissa si cerca il videoclip ufficiale.
+
 # 1.9.0
 - Code di canzoni e videoclip: mai radio o dirette in mezzo (anche nella riproduzione automatica).
 - Canzoni: entrano tra gli ascolti (base di mix e "Per te") solo se ascoltate per almeno 2/3 o finite; quelle saltate non contano.

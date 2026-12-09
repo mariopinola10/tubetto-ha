@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -586,7 +586,11 @@ let renderToken = 0;
 const lists = {};
 let listSeq = 0;
 
+// playlist aperta dalla sezione "Video musicali": le sue code partono con i videoclip
+let clipsContext = false;
+
 function go(name, args = {}, replace = false) {
+  if (!['playlist', 'local', 'favorites', 'mix'].includes(name)) clipsContext = false;
   if (replace && navStack.length) navStack[navStack.length - 1] = { name, args };
   else navStack.push({ name, args });
   if (navStack.length > 40) navStack.shift();
@@ -981,6 +985,15 @@ function musicShelves() {
         return out;
       },
     },
+    ...musicShelvesTail(recentMusic, top),
+  ];
+}
+
+/** Sezione "Video musicali": le tue playlist con i videoclip, videoclip dei tuoi artisti, hit e uscite in video. */
+function clipShelves() {
+  const top = topArtists(1)[0];
+  return [
+    { title: 'Le tue playlist video', queue: false, clips: true, load: async () => myPlaylistTiles().map((t) => t.id === 'tile:mix' ? { ...t, title: 'Il mio mix in video' } : t.id === 'tile:fav' ? { ...t, title: 'Preferiti in video' } : t) },
     {
       title: 'Video musicali per te', style: 'wide', music: false, clips: true,
       load: async () => {
@@ -994,6 +1007,13 @@ function musicShelves() {
       },
     },
     ...(top ? [{ title: 'Video di ' + top, style: 'wide', music: false, clips: true, load: async () => (await api('search', { q: top, type: 'clips' }, 3600000)).items }] : []),
+    { title: 'Hit del momento in video', style: 'wide', music: false, clips: true, load: async () => (await api('charts', {}, 1800000)).items.slice(0, 25) },
+    { title: 'Nuove uscite in video', style: 'wide', music: false, clips: true, load: async () => (await api('news', {}, 1800000)).items.slice(0, 20) },
+  ];
+}
+
+function musicShelvesTail(recentMusic, top) {
+  return [
     { title: 'Hit del momento in Italia', load: async () => (await api('charts', {}, 1800000)).items.slice(0, 30) },
     { title: 'Nuove uscite', load: async () => (await api('news', {}, 1800000)).items.slice(0, 24) },
     { title: 'Ascoltati di recente', load: async () => recentMusic.slice(0, 18).map(histItem) },
@@ -1079,17 +1099,17 @@ function videoShelves() {
 async function viewHome(args, token) {
   const filter = args.filter || 'all';
   const view = $('#view');
-  const m = musicShelves(), v = videoShelves();
-  let shelves = filter === 'music' ? m : filter === 'video' ? v : filter === 'live' ? liveShelves() : filter === 'radio' ? radioShelves() : filter === 'film' ? filmShelves()
-    : [...m.slice(0, 2), v[0], v[1], ...m.slice(2), ...v.slice(2)];
+  const m = musicShelves(), c = clipShelves(), v = videoShelves();
+  let shelves = filter === 'music' ? m : filter === 'clips' ? c : filter === 'video' ? v : filter === 'live' ? liveShelves() : filter === 'radio' ? radioShelves() : filter === 'film' ? filmShelves()
+    : [...m.slice(0, 2), c[0], c[1], v[0], v[1], ...m.slice(2), ...c.slice(2), ...v.slice(2)].filter(Boolean);
   if (filter === 'all' || filter === 'music') { const sm = similarMusicShelf(); if (sm) shelves.splice(filter === 'all' ? 3 : 2, 0, sm); }
   // in cima: le tue playlist, poi visti/ascoltati di recente, poi il resto (come nell'app)
-  const first = ['Da vedere', 'Le tue playlist', 'Visti di recente', 'Ascoltati di recente'];
+  const first = ['Da vedere', 'Le tue playlist', 'Le tue playlist video', 'Visti di recente', 'Ascoltati di recente'];
   shelves = shelves.map((x, i) => [x, x.title.startsWith('Sul tema') ? -9.5 : first.includes(x.title) ? first.indexOf(x.title) - 10 : i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
   view.innerHTML = `
     ${filter === 'all' ? `<h1>${greeting()}</h1>` : ''}
     <div class="chips">
-      ${[['all', 'Tutti'], ['music', 'Musica'], ['video', 'Video'], ['live', 'Live'], ['radio', 'Radio'], ['film', 'Film']].map(([k, l]) => `<button class="chip ${k === filter ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
+      ${[['all', 'Tutti'], ['music', 'Musica'], ['clips', 'Video musicali'], ['video', 'Video'], ['live', 'Live'], ['radio', 'Radio'], ['film', 'Film']].map(([k, l]) => `<button class="chip ${k === filter ? 'active' : ''}" data-filter="${k}">${l}</button>`).join('')}
     </div>
     ${history.length === 0 && lib.artists.length === 0 ? '<p class="sub">Ascolta qualcosa e segui i tuoi artisti: la home imparerà i tuoi gusti.</p>' : ''}
     ${shelves.map((s, i) => `<section class="shelf" id="shelf${i}"><div class="shelf-head"><h2>${esc(s.title)}</h2></div>${loadingHTML('')}</section>`).join('')}`;
@@ -1395,6 +1415,7 @@ function openItem(listId, idx, forcePlay = false) {
   if (id === 'radio-search') return askRadioSearch();
   if (v.kind === 'RADIO') return playRadio(v);
   if (v.kind === 'FILM') return playFilm(v);
+  if (v.kind === 'PLAYLIST' || id.startsWith('tile:') || id.startsWith('local:')) clipsContext = !!l.clips;
   if (v.kind === 'PLAYLIST' || v.kind === 'ARTIST' || v.kind === 'CHANNEL') { touchRecent(recentKey(v)); lastSource = v.kind === 'PLAYLIST' ? 'Playlist «' + v.title + '»' : v.title; }
   if (id === 'tile:mix') {
     if (forcePlay) return buildMix().then((items) => items.length && playQueue(items, 0, true, 'Il mio mix'));
@@ -1837,7 +1858,7 @@ function srcFor(v, kind, t = 0) {
   if (cfg.key) q.set('key', cfg.key);
   if (t > 0) q.set('t', String(Math.floor(t)));
   const qs = q.toString();
-  return `${kind === 'video' ? 'video' : 'stream'}/${encodeURIComponent(v.id)}${qs ? '?' + qs : ''}`;
+  return `${kind === 'video' ? 'video' : 'stream'}/${encodeURIComponent(kind === 'video' && v.clipId ? v.clipId : v.id)}${qs ? '?' + qs : ''}`;
 }
 
 /** Durata dal testo "3:21" (per gli stream HLS il browser non la conosce). */
@@ -1857,6 +1878,7 @@ function localTimes() {
 
 function playQueue(items, idx, music = true, source = '', clips = false) {
   if (!items || !items.length) return;
+  if (clipsContext && music) { music = false; clips = true; } // stessa playlist, ma con i videoclip
   // code di canzoni o videoclip: mai radio o dirette in mezzo
   if (items.length > 1 && (music || clips)) {
     const startId = items[idx] && items[idx].id;
@@ -1876,6 +1898,15 @@ function playQueue(items, idx, music = true, source = '', clips = false) {
 function playCurrent() {
   const v = currentItem();
   if (!v) return;
+  // coda "Video musicali": se il brano è la versione con copertina fissa, cerco il videoclip ufficiale
+  if (pl.clips && v.kind === 'VIDEO' && v.clipId === undefined) {
+    v.clipId = null;
+    api('clipfor', { id: v.id, title: v.title, artist: v.author || '' }, 86400000)
+      .then((d) => { if (d.id && d.id !== v.id) v.clipId = d.id; })
+      .catch(() => null)
+      .finally(() => { if (currentItem() === v) playCurrent(); });
+    return;
+  }
   if (isHouse()) return houseSend();
   pl.recorded = false;
   pl.retried = false;

@@ -50,7 +50,7 @@ const P = {
 };
 
 /** Durata in secondi della cache per endpoint. */
-export const TTL = { charts: 3600, news: 7200, artistimg: 604800, artist: 1800, playlist: 1800, channel: 1800, search: 600, related: 1800, foryou: 600 };
+export const TTL = { clipfor: 86400, charts: 3600, news: 7200, artistimg: 604800, artist: 1800, playlist: 1800, channel: 1800, search: 600, related: 1800, foryou: 600 };
 
 async function post(endpoint, clientKey, payload, origin = YT) {
   const c = CLIENTS[clientKey];
@@ -103,6 +103,27 @@ export const OPS = {
       case 'clips': return { items: await musicVideos(query) };
       case 'recent': return { items: (await searchKind(query, P.month, 'VIDEO')).slice(0, 20) };
       default: return { items: await searchKind(query, P.videos, 'VIDEO') };
+    }
+  },
+
+  /** Videoclip ufficiale di un brano (le "canzoni" di YouTube Music hanno solo la copertina fissa). */
+  async clipfor(q) {
+    const id = q.get('id') || '';
+    const title = (q.get('title') || '').trim();
+    const artist = cleanArtist(q.get('artist') || '').trim();
+    if (!title || !artist || /(official (music )?video|video ufficiale|videoclip)/i.test(title)) return { id };
+    const words = title.toLowerCase().replace(/[(\[].*?[)\]]/g, ' ').split(/[^\p{L}0-9]+/u).filter((w) => w.length >= 3).slice(0, 3);
+    try {
+      const list = await searchKind(artist + ' ' + title + ' official video', P.videos, 'VIDEO');
+      const hit = list.find((v) => {
+        const s = seconds(v.duration || '');
+        const t = v.title.toLowerCase();
+        return s && s >= 60 && s <= 660 && !NOT_A_CLIP.test(v.title) && words.every((w) => t.includes(w))
+          && (t.includes(artist.toLowerCase()) || cleanArtist(v.author || '').toLowerCase().includes(artist.toLowerCase()));
+      });
+      return { id: hit ? hit.id : id };
+    } catch (e) {
+      return { id };
     }
   },
 
