@@ -1,3 +1,8 @@
+# 1.9.0
+- Code di canzoni e videoclip: mai radio o dirette in mezzo (anche nella riproduzione automatica).
+- Canzoni: entrano tra gli ascolti (base di mix e "Per te") solo se ascoltate per almeno 2/3 o finite; quelle saltate non contano.
+- Foto rotonde degli artisti (barra laterale e scaffali): quelle mancanti vengono cercate, quelle scadute rinnovate.
+
 # 1.8.0
 - Nuovi scaffali "Video musicali per te" e "Video di <artista>": videoclip ufficiali di artisti seguiti, più ascoltati e dei preferiti.
 - Coda di videoclip: parte con il video e prosegue con altri videoclip simili (radio di YouTube Music in modalità video).

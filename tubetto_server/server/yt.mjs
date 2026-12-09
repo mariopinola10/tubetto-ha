@@ -292,14 +292,16 @@ function seconds(d) {
 
 function clean(items, query = '') {
   const asked = UNWANTED.test(query);
+  const liveAsked = /(live|diretta|radio)/i.test(query);
   const out = items.filter((v) => {
     if (v.kind !== 'VIDEO') return true;
+    if (!liveAsked && /^(LIVE|IN DIRETTA)$/i.test(String(v.duration || ''))) return false; // dirette mai in mezzo alle canzoni
     if (!asked && UNWANTED.test(v.title)) return false;
     if (!isSong(v, query)) return false;
     const s = seconds(v.duration);
     return s == null || s <= MAX_SECONDS;
   });
-  return out.length ? out : items;
+  return out.length ? out : items.filter((v) => liveAsked || !/^(LIVE|IN DIRETTA)$/i.test(String(v.duration || '')));
 }
 
 function cleanArtist(a) {

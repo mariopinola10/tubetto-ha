@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -232,15 +232,31 @@ async function api(op, params = {}, ttlMs = 0) {
   return d;
 }
 
-async function artistThumb(name) {
+async function artistThumb(name, fresh = false) {
   const k = name.toLowerCase();
-  if (artImg[k] !== undefined) return artImg[k];
+  if (!fresh && artImg[k]) return artImg[k];
   try {
-    const d = await api('artistimg', { name });
-    artImg[k] = d.thumb || null;
-    LS.set('artImg', artImg);
-    return artImg[k];
+    const d = await api('artistimg', { name }, fresh ? 0 : 3600000);
+    // salvo solo le immagini trovate: un errore temporaneo non deve lasciare l'artista senza foto per sempre
+    if (d.thumb) { artImg[k] = d.thumb; LS.set('artImg', artImg); }
+    return d.thumb || null;
   } catch (e) { return null; }
+}
+
+/** Foto rotonde degli artisti: quelle mancanti si cercano, quelle che non si caricano (link scaduti) si rinnovano. */
+function fixArtistImages(root) {
+  root.querySelectorAll('[data-artist]').forEach((el) => {
+    const name = el.dataset.artist;
+    const img = el.querySelector('img');
+    const swap = async (fresh) => {
+      const url = await artistThumb(name, fresh);
+      if (!url) return;
+      if (img) { if (img.src !== url) img.src = url; }
+      else { const ph = el.querySelector('.tile'); if (ph) ph.outerHTML = `<img loading="lazy" src="${esc(url)}" alt="">`; }
+    };
+    if (!img) swap(false);
+    else img.addEventListener('error', () => { if (!img.dataset.retried) { img.dataset.retried = '1'; swap(true); } }, { once: true });
+  });
 }
 
 // ============================================================ Sincronizzazione GitHub
@@ -613,7 +629,7 @@ function regList(items, opts = {}) {
 // ============================================================ HTML: schede, scaffali, brani
 
 function tileHTML(kind) {
-  if (kind === 'mix') return '<div class="tile mix">✨</div>';
+  if (kind === 'mix') return '<div class="tile mix">✦</div>';
   if (kind === 'fav') return '<div class="tile fav">♥</div>';
   if (kind === 'radio') return '<div class="tile pl">♪</div>';
   if (kind === 'search') return '<div class="tile mix">⌕</div>';
@@ -665,7 +681,7 @@ function cardHTML(listId, v, i, style) {
   const badge = (v.kind === 'VIDEO' || v.kind === 'FILM') && v.duration ? `<span class="badge">${esc(v.duration)}</span>` : '';
   const play = v.kind === 'VIDEO' || v.kind === 'RADIO' || v.kind === 'FILM' || v.kind === 'PLAYLIST' || String(v.id).startsWith('tile:') || String(v.id).startsWith('local:')
     ? '<button class="hoverplay" data-act="play" title="Riproduci">▶</button>' : '';
-  return `<div class="card ${style || ''}" role="button" tabindex="0" data-list="${listId}" data-idx="${i}">
+  return `<div class="card ${style || ''}" role="button" tabindex="0" data-list="${listId}" data-idx="${i}"${v.kind === 'ARTIST' ? ` data-artist="${esc(v.title)}"` : ''}>
     <div class="img">${imgHTML(v)}${badge}${play}${resumeFrac(String(v.id)) ? `<span class="resumebar" style="width:${Math.round(resumeFrac(String(v.id)) * 100)}%"></span>` : ''}</div>
     <div class="t">${esc(v.title)}</div>
     <div class="s">${esc(sub)}</div>
@@ -1086,6 +1102,7 @@ async function viewHome(args, token) {
     if (!el) return;
     if (!items || !items.length) return el.remove();
     el.innerHTML = `<div class="shelf-head"><h2>${esc(s.title)}</h2></div>` + rowHTML(items, { style: s.style, queue: s.queue !== false, music: s.music !== false, source: s.title, clips: !!s.clips });
+    fixArtistImages(el);
   });
 }
 
@@ -1132,7 +1149,7 @@ async function viewLibrary(args) {
   if (f === 'all' || f === 'videos') parts.push(...history.filter((h) => !h.music).slice(0, f === 'videos' ? 60 : 12).map(histItem));
   if (f === 'all' || f === 'playlists') parts.push(...myPlaylistTiles());
   if (f === 'history') return viewHistory();
-  if (f === 'all' || f === 'artists') parts.push(...byRecent(lib.artists.map((a) => ({ ...a, thumb: a.thumb || artImg[a.title.toLowerCase()] || '' }))));
+  if (f === 'all' || f === 'artists') parts.push(...byRecent(lib.artists.map((a) => ({ ...a, thumb: artImg[a.title.toLowerCase()] || a.thumb || '' }))));
   if (f === 'all' || f === 'channels') parts.push(...byRecent(lib.channels));
   if (f === 'all' || f === 'radios') parts.push(...radios.items.map(radioFromStore));
   view.innerHTML = `
@@ -1354,16 +1371,17 @@ function renderSidebar() {
     { id: 'tile:mix', title: 'Il mio mix', author: 'Playlist • creata per te', tile: 'mix' },
     { id: 'tile:fav', title: 'Brani che ti piacciono', author: 'Playlist • ' + lib.favorites.length + ' brani', tile: 'fav' },
     ...byRecent(Object.keys(lib.playlists).map((n) => ({ id: 'local:' + n, title: n, author: 'Playlist • ' + lib.playlists[n].length + ' brani', thumb: lib.playlists[n][0] ? thumbOf(lib.playlists[n][0]) : '', kind: 'PLAYLIST' }))),
-    ...byRecent(lib.artists.map((a) => ({ ...a, author: 'Artista', round: true, thumb: a.thumb || artImg[a.title.toLowerCase()] || '' }))),
+    ...byRecent(lib.artists.map((a) => ({ ...a, author: 'Artista', round: true, thumb: artImg[a.title.toLowerCase()] || a.thumb || '' }))),
     ...byRecent(lib.channels.map((c) => ({ ...c, author: 'Canale', round: true }))),
     ...radios.items.map((r) => ({ ...radioFromStore(r), author: 'Radio', tile: r.thumb ? '' : 'radio' })),
   ];
   const id = regList(items, { queue: false, id: 'side' });
   $('#sideList').innerHTML = items.map((v, i) => `
-    <button class="sideitem ${v.round ? 'round' : ''}" data-list="${id}" data-idx="${i}">
+    <button class="sideitem ${v.round ? 'round' : ''}" data-list="${id}" data-idx="${i}"${v.kind === 'ARTIST' || (v.round && v.author === 'Artista') ? ` data-artist="${esc(v.title)}"` : ''}>
       ${(collageThumbs(v.id) || []).length ? collageHTML(collageThumbs(v.id)) : v.tile ? tileHTML(v.tile) : v.thumb ? `<img loading="lazy" src="${esc(v.thumb)}" alt="">` : tileHTML('pl')}
       <div class="ellipsis"><div class="t ellipsis">${esc(v.title)}</div><div class="s ellipsis">${esc(v.author)}</div></div>
     </button>`).join('');
+  fixArtistImages($('#sideList'));
 }
 
 // ============================================================ Clic su elementi
@@ -1749,7 +1767,9 @@ function initMedia() {
     const v = currentItem();
     if (v && !pl.recorded) {
       pl.recorded = true;
-      recordListen(v, pl.music);
+      pl.counted = false;
+      // video subito in cronologia; le canzoni solo se ascoltate per almeno 2/3 (vedi timeupdate)
+      if (!pl.music) recordListen(v, false);
       // prepara già il brano successivo sul server
       const n = pl.queue[pl.idx + 1];
       if (n) api('prefetch', { id: n.id }).catch(() => null);
@@ -1766,6 +1786,10 @@ function initMedia() {
   // ogni 10 s salvo il punto dei video lunghi
   m.addEventListener('timeupdate', () => {
     if (!isHouse()) checkSkips();
+    if (pl.music && !pl.counted && !isHouse()) {
+      const t = localTimes();
+      if (t.d && t.c >= t.d * 2 / 3) { pl.counted = true; const v = currentItem(); if (v) recordListen(v, true); }
+    }
     if (pl.music || Date.now() - (pl.resumeSavedAt || 0) < 10000) return;
     pl.resumeSavedAt = Date.now();
     const t = localTimes();
@@ -1833,6 +1857,12 @@ function localTimes() {
 
 function playQueue(items, idx, music = true, source = '', clips = false) {
   if (!items || !items.length) return;
+  // code di canzoni o videoclip: mai radio o dirette in mezzo
+  if (items.length > 1 && (music || clips)) {
+    const startId = items[idx] && items[idx].id;
+    const only = items.filter((v) => v.kind !== 'RADIO' && v.kind !== 'FILM' && !/^(LIVE|IN DIRETTA)$/i.test(String(v.duration || '')));
+    if (only.length) { idx = Math.max(0, only.findIndex((v) => v.id === startId)); items = only; }
+  }
   pl.source = source || '';
   pl.clips = !!clips; // videoclip: con il video, poi altri videoclip simili
   pl.queue = items.map((v) => ({ ...v }));
@@ -2012,7 +2042,7 @@ async function extendQueue() {
     const last = pl.queue[pl.queue.length - 1];
     const d = await api('related', pl.clips ? { id: last.id, music: 1, videos: 1 } : { id: last.id, music: pl.music ? 1 : 0 }, 600000);
     const have = new Set(pl.queue.map((v) => v.id));
-    const add = dedupe([...pl.queue, ...d.items]).filter((v) => !have.has(v.id)).slice(0, 20);
+    const add = dedupe([...pl.queue, ...d.items]).filter((v) => !have.has(v.id) && !/^(LIVE|IN DIRETTA)$/i.test(String(v.duration || ''))).slice(0, 20);
     pl.queue.push(...add);
     renderQueue();
     return add.length > 0;
@@ -2290,7 +2320,7 @@ async function houseSendNow() {
     refreshPlayButton();
     toast(`In riproduzione in ${playerNames()}`);
     const v = currentItem();
-    if (v) recordListen(v, pl.music);
+    if (v && !pl.music) recordListen(v, false); // canzoni in casa: contano quando la casa passa da sola alla successiva
     setTimeout(pollHouse, 1500);
   } catch (e) {
     toast('Casa: ' + e.message, 5000);
@@ -2315,11 +2345,13 @@ async function pollHouse() {
     if (h && h.videoId) {
       const i = pl.queue.findIndex((v) => v.id === h.videoId);
       if (i >= 0 && i !== pl.idx) {
+        const prev = pl.idx;
         pl.idx = i;
         pl.recorded = false;
         if (bothLocal()) playLocal();
         updateNowPlaying();
-        recordListen(pl.queue[i], pl.music);
+        if (!pl.music) recordListen(pl.queue[i], false);
+        else if (i === prev + 1 && pl.queue[prev]) recordListen(pl.queue[prev], true); // la precedente è finita da sola
       }
     }
     if (h && typeof h.volume === 'number' && !document.activeElement.matches('#pbVol')) $('#pbVol').value = Math.round(h.volume * 100);
