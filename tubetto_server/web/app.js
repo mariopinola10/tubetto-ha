@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -640,6 +640,18 @@ function tileHTML(kind) {
   return '<div class="tile pl">♫</div>';
 }
 
+const mainArtist = (v) => cleanArtist(v.author).split(/\s*(?:,|;|&|•|\bfeat\.?|\bft\.?)\s*/i)[0].toLowerCase();
+
+/** Un brano per artista davanti, poi gli altri: così nel mosaico lo stesso album non si ripete. */
+function oneArtistEach(list) {
+  const seen = new Set(), first = [], rest = [];
+  for (const v of list.slice(0, 100)) {
+    const a = mainArtist(v);
+    if (a && seen.has(a)) rest.push(v); else { seen.add(a); first.push(v); }
+  }
+  return [...first, ...rest];
+}
+
 /** Copertine dei brani di una raccolta (mix, preferiti, playlist): per il mosaico 2×2. */
 function collageThumbs(id) {
   id = String(id);
@@ -649,11 +661,14 @@ function collageThumbs(id) {
   else if (id === 'tile:mix') {
     const fav = lib.favorites.filter((v) => !v.kind || v.kind === 'VIDEO');
     const top = history.filter((h) => h.music).sort((a, b) => b.count - a.count).map(histItem);
-    songs = [];
-    for (let i = 0; i < 4; i++) { if (fav[i]) songs.push(fav[i]); if (top[i]) songs.push(top[i]); }
+    // gli artisti già in copertina nei preferiti vanno in fondo: i due riquadri vicini non si somigliano
+    const inFav = new Set(oneArtistEach(fav).slice(0, 4).map(mainArtist));
+    const all = oneArtistEach([...top, ...fav]);
+    const mix = [...all.filter((v) => !inFav.has(mainArtist(v))), ...all.filter((v) => inFav.has(mainArtist(v)))];
+    return [...new Set(mix.map(cover).filter(Boolean))].slice(0, 4);
   } else if (id.startsWith('local:')) songs = lib.playlists[id.slice(6)] || [];
   if (!songs) return null;
-  return [...new Set(songs.map(cover).filter(Boolean))].slice(0, 4);
+  return [...new Set(oneArtistEach(songs).map(cover).filter(Boolean))].slice(0, 4);
 }
 
 /** Se un'immagine non si carica, al suo posto un disegno (nota musicale su sfumatura). */

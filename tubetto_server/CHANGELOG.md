@@ -1,3 +1,6 @@
+# 1.10.1
+- Copertine di mix, preferiti e playlist: un artista diverso per riquadro, così lo stesso album non si ripete; mix e preferiti non si somigliano più.
+
 # 1.10.0
 - Home: nuova sezione "Video musicali" (Musica resta solo audio): le tue playlist in video, videoclip per te e dei tuoi artisti, hit e nuove uscite in video.
 - Le playlist aperte da "Video musicali" partono con i videoclip: per i brani con copertina fissa si cerca il videoclip ufficiale.
