@@ -15,7 +15,7 @@ import { resolve, applyConfig, getStats, setQuality, reportBroken, prefetch } fr
 import * as house from './house.mjs';
 import * as extras from './extras.mjs';
 
-const VERSION = '1.10.1';
+const VERSION = '1.11.0';
 const PORT = 8099; // 8095 è di Music Assistant
 const WEB = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../web');
 const DATA = fs.existsSync('/data') ? '/data' : path.resolve('./data');
@@ -766,6 +766,15 @@ const server = http.createServer(async (req, res) => {
         else extras.accountSave(b.cookies);
         log('[account]', b.logout ? 'uscito' : 'accesso salvato');
         return sendJson(res, 200, extras.accountStatus());
+      }
+
+      // tasti Vol − / Vol + dell'app sulla TV: premono i pulsanti scelti nella configurazione dell'add-on
+      if (op === 'house/volume') {
+        const v = { up: options.volume_up, down: options.volume_down, level: options.volume_level };
+        if (req.method !== 'POST') return sendJson(res, 200, await house.volume(v));
+        const b = await readBody(req);
+        if (b.dir !== 'up' && b.dir !== 'down') return sendJson(res, 400, { error: 'dir: up o down' });
+        return sendJson(res, 200, await house.volumeStep(v, b.dir));
       }
 
       if (op === 'house/players') return sendJson(res, 200, await house.players());

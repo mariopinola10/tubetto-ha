@@ -23,3 +23,13 @@ YouTube e YouTube Music per tutta la casa, senza pubblicità.
 - I brani mandati in casa sono gestiti da Music Assistant: la coda continua anche chiudendo il browser.
 - Se YouTube cambia qualcosa: Impostazioni (⚙) mostra lo stato; il workflow "Salute Tubetto"
   aggiorna i client in automatico ogni 6 ore.
+
+## Tasti volume nell'app sulla TV
+
+Nella configurazione dell'add-on:
+
+- `volume_up`: entità che alza il volume (`button.…`, `input_button.…` o `script.…`)
+- `volume_down`: entità che lo abbassa
+- `volume_level`: sensore con il livello (facoltativo)
+
+Poi sulla TV: Impostazioni di Tubetto → "Tasti volume". Se restano vuoti o spenti, l'app non mostra i tasti.

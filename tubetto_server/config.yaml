@@ -1,5 +1,5 @@
 name: Tubetto Server
-version: "1.10.1"
+version: "1.11.0"
 slug: tubetto
 description: YouTube e YouTube Music in tutta la casa, senza pubblicità, con Music Assistant
 url: https://github.com/mariopinola10/tubetto-ha
@@ -28,12 +28,18 @@ options:
   audio_quality: high
   api_key: ""
   stream_base_url: ""
+  volume_up: ""
+  volume_down: ""
+  volume_level: ""
 schema:
   github_repo: str
   github_token: password
   audio_quality: list(high|medium)
   api_key: password?
   stream_base_url: str?
+  volume_up: str?
+  volume_down: str?
+  volume_level: str?
   firestick_entity: str?
   firestick_tv: str?
   firestick_hdmi: str?

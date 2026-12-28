@@ -1,3 +1,6 @@
+# 1.11.0
+- Tasti Vol − / Vol + dell'app sulla TV: nella configurazione indica volume_up, volume_down (pulsanti o script) e volume_level (sensore del livello, facoltativo).
+
 # 1.10.1
 - Copertine di mix, preferiti e playlist: un artista diverso per riquadro, così lo stesso album non si ripete; mix e preferiti non si somigliano più.
 

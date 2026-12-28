@@ -527,3 +527,39 @@ export async function tvIsOn(roomName, videoEnt) {
   const vs = videoEnt ? await ha('GET', '/states/' + videoEnt).catch(() => null) : null;
   return vs ? !isOff(vs) : null;
 }
+
+// ============================================================ volume di una stanza non gestita da Music Assistant (es. Crestron)
+
+const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+const cleanId = (x) => String(x || '').trim();
+
+async function volumeLevel(entity) {
+  const id = cleanId(entity);
+  if (!ENTITY.test(id)) return null;
+  const s = await ha('GET', '/states/' + id).catch(() => null);
+  const raw = s && (s.attributes && s.attributes.volume_level != null ? s.attributes.volume_level * 100 : parseFloat(String(s.state).replace(',', '.')));
+  return Number.isFinite(raw) ? Math.round(raw) : null;
+}
+
+/** @return {configured, level} level: numero oppure null se il sensore manca o non risponde */
+export async function volume(o) {
+  const configured = ENTITY.test(cleanId(o.up)) && ENTITY.test(cleanId(o.down));
+  return { configured, level: configured ? await volumeLevel(o.level) : null };
+}
+
+/** Un passo su o giù; poi aspetta (al massimo 1,2 s) che il sensore mostri il valore nuovo. */
+export async function volumeStep(o, dir) {
+  const id = cleanId(dir === 'up' ? o.up : o.down);
+  if (!ENTITY.test(id)) throw new Error('Imposta volume_up e volume_down nella configurazione dell\'add-on');
+  const before = await volumeLevel(o.level);
+  const domain = id.split('.')[0];
+  await service(domain, domain === 'button' || domain === 'input_button' ? 'press' : 'turn_on', { entity_id: id });
+  let level = before;
+  for (let i = 0; i < 6 && before !== null; i++) {
+    await new Promise((ok) => setTimeout(ok, 200));
+    const now = await volumeLevel(o.level);
+    // Crestron a volte passa un istante da 0: non è il valore vero
+    if (now !== null && now !== before && !(now === 0 && before > 10)) { level = now; break; }
+  }
+  return { configured: true, level };
+}
