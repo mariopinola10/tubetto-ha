@@ -1,7 +1,7 @@
 /* Tubetto Server (add-on Home Assistant) — interfaccia web senza pubblicità, stessa libreria dell'app. */
 'use strict';
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const SERVER_MODE = true;
 const SYNC_PATH = 'sync/tubetto-library.json';
 
@@ -1687,6 +1687,7 @@ function openSettings() {
     <select id="sTheme">${THEMES.map(([k, l]) => `<option value="${k}" ${LS.get('theme', 'system') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="sTalk" ${LS.get('skipTalk', true) ? 'checked' : ''}> Salta parti parlate, intro e finali nei brani</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sSponsor" ${LS.get('skipSponsor', true) ? 'checked' : ''}> SponsorBlock: salta sponsor e autopromozioni</label>
+    <details style="margin-top:14px"><summary style="cursor:pointer">Avanzate</summary>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sTvOwn" ${LS.get('tvOwnStream', false) ? 'checked' : ''}> Video sulle TV Google Cast tramite Tubetto Server (senza pubblicità, meno stabile) invece dell'app YouTube della TV</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="sTvVideo" ${LS.get('tvVideo2', false) ? 'checked' : ''}> Musica sulla TV: mostra il video di YouTube invece della copertina</label>
     <label>Repository GitHub (utente/repo)</label>
@@ -1695,6 +1696,7 @@ function openSettings() {
     <input type="password" id="sToken" value="${esc(cfg.token)}" placeholder="github_pat_…">
     <div class="hint">Di solito si compilano da soli con i valori della configurazione dell'add-on in Home Assistant.</div>
     <div id="testResult">Carico lo stato…</div>
+    </details>
     <div class="btns">
       <button class="secondary" id="sClose">Chiudi</button>
       <button class="primary" id="sSave">Salva</button>

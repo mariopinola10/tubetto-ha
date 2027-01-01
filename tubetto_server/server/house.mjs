@@ -23,6 +23,11 @@ function service(domain, name, data) {
   return ha('POST', `/services/${domain}/${name}`, data);
 }
 
+/** Broker MQTT di Home Assistant; null se non c'è. */
+export async function mqttService() {
+  return supervisor('/services/mqtt').catch(() => null);
+}
+
 async function supervisor(path) {
   const r = await fetch('http://supervisor' + path, { headers: { Authorization: 'Bearer ' + process.env.SUPERVISOR_TOKEN }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error('Supervisor ' + path + ': HTTP ' + r.status);

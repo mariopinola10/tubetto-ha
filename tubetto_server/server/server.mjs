@@ -14,8 +14,9 @@ import { OPS, TTL, related, dedupeSongs, setWebClients } from './yt.mjs';
 import { resolve, applyConfig, getStats, setQuality, reportBroken, prefetch } from './resolver.mjs';
 import * as house from './house.mjs';
 import * as extras from './extras.mjs';
+import { startEntities } from './entities.mjs';
 
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const PORT = 8099; // 8095 è di Music Assistant
 const WEB = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../web');
 const DATA = fs.existsSync('/data') ? '/data' : path.resolve('./data');
@@ -31,6 +32,11 @@ const state = readJson(path.join(DATA, 'tubetto.json'), {});
 if (!state.secret) state.secret = crypto.randomBytes(24).toString('hex');
 if (!state.key) state.key = crypto.randomBytes(9).toString('base64url');
 try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, 'tubetto.json'), JSON.stringify(state)); } catch (e) { /* sola lettura */ }
+
+function saveState(o) {
+  Object.assign(state, o);
+  try { fs.writeFileSync(path.join(DATA, 'tubetto.json'), JSON.stringify(state)); } catch (e) { /* sola lettura */ }
+}
 
 const API_KEY = (options.api_key || '').trim() || state.key;
 const REPO = (options.github_repo || 'mariopinola10/Tubetto').trim();
@@ -842,6 +848,7 @@ const server = http.createServer(async (req, res) => {
             items = dedupeSongs([...items, ...more.filter((x) => !have.has(x.id))]).slice(0, 40);
           } catch (e) { /* va bene così */ }
         }
+        if (b.music !== false) saveState({ last: items.slice(0, 60).map(({ id, title, author, duration }) => ({ id, title, author, duration })) }); // per "Riprendi"
         const players = (b.players || []).filter((x) => typeof x === 'string' && x.startsWith('media_player.'));
         const r = await withMaRetry(() => houseItems(players, items, b.music !== false, !!b.tvVideo, b.video || {}, b.youtubeApp !== false));
         // "Continua su…" dall'app: riparte dallo stesso secondo
@@ -921,6 +928,52 @@ server.listen(PORT, () => {
   if (!TOKEN) log('ATTENZIONE: token GitHub non impostato: niente libreria sincronizzata né configurazione aggiornata');
 });
 
+// ------------------------------------------------------------------ entità per le dashboard di Home Assistant
+
+/** Comandi e coda passano dalla stessa API usata da app e pannello: comportamento identico. */
+async function self(op, body) {
+  const r = await fetch(`http://127.0.0.1:${PORT}/api/${op}`, {
+    method: body ? 'POST' : 'GET', headers: { 'x-tubetto-key': API_KEY, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+
+let libCache = null;
+async function syncedLibrary() {
+  if (libCache && Date.now() - libCache.t < 5 * 60000) return libCache.d;
+  if (!TOKEN) throw new Error('token GitHub non impostato nella configurazione dell\'add-on');
+  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/sync/tubetto-library.json`, {
+    headers: { Authorization: 'Bearer ' + TOKEN, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error('libreria non letta da GitHub (HTTP ' + r.status + ')');
+  const j = await r.json();
+  const d = { favorites: (j.library && j.library.favorites) || [], history: Array.isArray(j.history) ? j.history : [] };
+  libCache = { t: Date.now(), d };
+  return d;
+}
+
+let entities = null;
+async function launchEntities() {
+  if (options.entities === false || !process.env.SUPERVISOR_TOKEN) return;
+  const m = await house.mqttService();
+  if (!m || !m.host) { log('[entità] MQTT non trovato in Home Assistant: niente entità Tubetto (il resto funziona)'); return; }
+  entities = startEntities({
+    mqtt: { host: m.host, port: Number(m.port) || 1883, username: m.username, password: m.password, ssl: !!m.ssl },
+    version: VERSION, log,
+    players: async () => (await house.players()).players,
+    state: (id) => (id.startsWith('app:') ? house.state([id.slice(4)]) : house.state([id])),
+    play: (r, items) => self('house/play', { players: [r.id], items, music: true, video: r.video && r.video !== 'app' ? { [r.id]: r.video } : {} }),
+    command: (id, cmd) => self('house/cmd', { players: [id], cmd }),
+    library: syncedLibrary,
+    similar: async (ids) => (await runOp('foryou', new URLSearchParams({ ids: ids.join(',') }))).items || [],
+    dedupe: dedupeSongs,
+    store: { get: () => state, set: saveState },
+  });
+}
+launchEntities().catch((e) => log('[entità]', e.message));
+
 refreshConfig();
 setInterval(refreshConfig, 3 * 3600 * 1000);
 updateYtdlp();
@@ -931,6 +984,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     killTvSessions(null);
     killTsSessions(null);
+    if (entities) entities.stop();
     server.close();
     process.exit(0);
   });

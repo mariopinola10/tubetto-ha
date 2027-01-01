@@ -1,3 +1,7 @@
+# 1.12.0
+- Entità per le dashboard (servono MQTT e il token GitHub): dispositivo "Tubetto" con Stanza, Riprendi o pausa, Successivo, Ferma, Preferiti, Il mio mix e In riproduzione. Si spengono con `entities: false`.
+- Impostazioni del pannello più corte: le voci tecniche sono sotto "Avanzate".
+
 # 1.11.0
 - Tasti Vol − / Vol + dell'app sulla TV: nella configurazione indica volume_up, volume_down (pulsanti o script) e volume_level (sensore del livello, facoltativo).
 

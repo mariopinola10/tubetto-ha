@@ -33,3 +33,40 @@ Nella configurazione dell'add-on:
 - `volume_level`: sensore con il livello (facoltativo)
 
 Poi sulla TV: Impostazioni di Tubetto → "Tasti volume". Se restano vuoti o spenti, l'app non mostra i tasti.
+
+## Pulsanti Tubetto nelle dashboard
+
+Con MQTT attivo in Home Assistant compare da solo il dispositivo **Tubetto** (Impostazioni → Dispositivi e servizi → MQTT).
+Ogni pulsante agisce sulla stanza scelta in `select.tubetto_stanza`.
+
+```yaml
+type: vertical-stack
+cards:
+  - type: entities
+    entities:
+      - entity: select.tubetto_stanza
+        name: Stanza
+      - entity: sensor.tubetto_in_riproduzione
+        name: In riproduzione
+  - type: horizontal-stack
+    cards:
+      - type: button
+        entity: button.tubetto_riprendi
+        name: Riprendi
+      - type: button
+        entity: button.tubetto_successivo
+        name: Successivo
+      - type: button
+        entity: button.tubetto_ferma
+        name: Ferma
+  - type: horizontal-stack
+    cards:
+      - type: button
+        entity: button.tubetto_preferiti
+        name: Preferiti
+      - type: button
+        entity: button.tubetto_mix
+        name: Il mio mix
+```
+
+`entities: false` nella configurazione le disattiva.
